@@ -85,8 +85,8 @@ final class Engine {
 
     /**
      * Muestra el cuadro de ese instante (si llegan muchos pedidos seguidos, solo el último).
-     * fast (se está arrastrando la aguja): muestra enseguida el cuadro más cercano que salga rápido y, cuando la
-     * aguja se queda quieta un momento, el cuadro exacto.
+     * fast (se está arrastrando la aguja): avanza hacia el cuadro exacto lo que alcance en 0,2 s y, cuando la
+     * aguja se queda quieta, termina en el cuadro exacto de la aguja.
      */
     void show(long ms, boolean fast) {
         synchronized (this) {
@@ -101,12 +101,14 @@ final class Engine {
             synchronized (Engine.this) { showPending = false; t = showMs; f = showFast; }
             if (playing) return;
             h.removeCallbacks(exact);
-            render(t, f ? 70 : 1500, f);
-            if (f) h.postDelayed(exact, 220);
+            // arrastrando: decodifica hacia el cuadro exacto lo que alcance (nunca muestra uno de más adelante);
+            // al quedarse quieta la aguja, termina de llegar al cuadro exacto
+            render(t, f ? 200 : 2500, false);
+            if (f) h.postDelayed(exact, 150);
         });
     }
 
-    private final Runnable exact = () -> { if (!playing) render(showMs, 1500, false); };
+    private final Runnable exact = () -> { if (!playing) render(showMs, 2500, false); };
 
     void play(final long from, final Audio.Plan plan) {
         h.post(() -> {
