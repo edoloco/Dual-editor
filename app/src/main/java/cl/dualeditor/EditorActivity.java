@@ -655,10 +655,10 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         if (playing && owner()) togglePlay();
         playhead = Math.max(0, Math.min(ms, Math.max(doc.length(), 0)));
         if (owner()) {
-            if (engine != null) engine.show(playhead);
+            if (engine != null) engine.show(playhead, scrub);
             if (scrub && prefs.getBoolean("scrubSnd", true)) scrubber.play(Audio.plan(this, doc, false), playhead, 1000 / doc.fps + 40);
         }
-        sendState();
+        sendState(scrub);
         refreshTime();
     }
 
@@ -682,9 +682,12 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         docChanged();
     }
 
-    private void sendState() {
+    private void sendState() { sendState(false); }
+
+    /** sc: la aguja se está arrastrando (el principal muestra cuadros rápidos). */
+    private void sendState(boolean scrub) {
         if (isSolo()) return;
-        send("deState", "t", playhead, "sel", sel == null ? "" : sel);
+        send("deState", "t", playhead, "sel", sel == null ? "" : sel, "sc", scrub);
     }
 
     // ================================================================ cambios del proyecto
@@ -1365,7 +1368,11 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
                 String s = m.optString("sel", "");
                 if (playing && owner() && Math.abs(t - playhead) > 200) togglePlay();
                 playhead = Math.max(0, t);
-                if (owner() && engine != null && !playing) engine.show(playhead);
+                if (owner() && engine != null && !playing) {
+                    boolean sc = m.optBoolean("sc");
+                    engine.show(playhead, sc);
+                    if (sc && prefs.getBoolean("scrubSnd", true)) scrubber.play(Audio.plan(this, doc, false), playhead, 1000 / doc.fps + 40);
+                }
                 if (!java.util.Objects.equals(s.isEmpty() ? null : s, sel)) { sel = s.isEmpty() ? null : s; refreshProps(); }
                 refreshTime();
                 break;

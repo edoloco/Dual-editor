@@ -88,7 +88,7 @@ final class Export {
         EGLSurface win = null;
         Comp comp = null;
         try {
-            egl = new Egl();
+            egl = new Egl(true);
             win = egl.window(surface);
             if (win == null) throw new Exception("OpenGL sin superficie para el video");
             egl.current(win);

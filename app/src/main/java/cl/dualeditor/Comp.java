@@ -33,7 +33,8 @@ final class Comp {
     private final FloatBuffer vb = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
     private final float[] ident = new float[16];
     private final HashMap<String, VReader> readers = new HashMap<>();
-    private final HashMap<String, Boolean> broken = new HashMap<>();
+    /** Medios que fallaron y cuándo (se reintenta a los 3 s: a veces el decodificador estaba ocupado). */
+    private final HashMap<String, Long> broken = new HashMap<>();
     /** Texturas de imágenes y textos: {textura, ancho, alto}. */
     private final LinkedHashMap<String, int[]> texs = new LinkedHashMap<>(16, 0.75f, true);
 
@@ -53,12 +54,17 @@ final class Comp {
     // ---------------------------------------------------------------- dibujar un instante
     private int W, H, vx, vy, vw, vh;
     private long budget;
+    private boolean loose;
 
     /**
      * Dibuja el instante t (ms) del proyecto en el área (vx, vy, vw, vh) de la superficie actual (en píxeles de
      * OpenGL: y desde abajo). budgetMs: cuánto puede esperar a cada video.
      */
-    void draw(Proj p, long t, int vx, int vy, int vw, int vh, long budgetMs) {
+    void draw(Proj p, long t, int vx, int vy, int vw, int vh, long budgetMs) { draw(p, t, vx, vy, vw, vh, budgetMs, false); }
+
+    /** loose: vale mostrar un cuadro cercano si el exacto tarda (al arrastrar la aguja). */
+    void draw(Proj p, long t, int vx, int vy, int vw, int vh, long budgetMs, boolean loose) {
+        this.loose = loose;
         W = p.w; H = p.h;
         this.vx = vx; this.vy = vy; this.vw = vw; this.vh = vh;
         budget = budgetMs;
@@ -129,7 +135,7 @@ final class Comp {
             VReader r = reader(c.id + key, m);
             if (r == null) return;
             long us = (c.in + (t - c.at)) * 1000L;
-            if (!r.frameAt(us, budget)) return;
+            if (!r.frameAt(us, budget, loose)) return;
             tex = r.tex; oes = true; tm = r.texM;
             sw = Math.max(1, m.w); sh = Math.max(1, m.h);
             fit = Math.min(W / sw, H / sh) * c.s * scaleMul;
@@ -201,13 +207,13 @@ final class Comp {
     private VReader reader(String key, Proj.Media m) {
         VReader r = readers.get(key);
         if (r != null) return r;
-        if (broken.containsKey(m.id)) return null;
+        if (failed(m.id)) return null;
         try {
             r = new VReader(ctx, Uri.parse(m.uri));
             readers.put(key, r);
             return r;
         } catch (Exception e) {
-            broken.put(m.id, true); // el archivo ya no está o no se puede leer
+            broken.put(m.id, System.currentTimeMillis()); // ocupado, borrado o ilegible
             return null;
         }
     }
@@ -217,9 +223,9 @@ final class Comp {
         String k = "i" + m.id;
         int[] t = texs.get(k);
         if (t != null) return t;
-        if (broken.containsKey(m.id)) return null;
+        if (failed(m.id)) return null;
         Bitmap b = Media.loadImage(ctx, Uri.parse(m.uri), Math.min(2048, Math.max(W, H)));
-        if (b == null) { broken.put(m.id, true); return null; }
+        if (b == null) { broken.put(m.id, System.currentTimeMillis()); return null; }
         t = upload(b);
         b.recycle();
         put(k, t);
@@ -284,6 +290,11 @@ final class Comp {
             GLES20.glDeleteTextures(1, new int[]{e.getValue()[0]}, 0);
             it.remove();
         }
+    }
+
+    private boolean failed(String id) {
+        Long t = broken.get(id);
+        return t != null && System.currentTimeMillis() - t < 3000;
     }
 
     /** El proyecto cambió de archivos: vuelve a intentar los que fallaron. */

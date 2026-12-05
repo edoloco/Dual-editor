@@ -31,7 +31,7 @@ final class Engine {
     private volatile Proj proj = new Proj();
 
     private long showMs;
-    private boolean showPending;
+    private boolean showPending, showFast;
     private volatile boolean playing;
     private long playFrom, playNs, lastTick;
     private final Audio.Player player = new Audio.Player();
@@ -42,7 +42,7 @@ final class Engine {
         th.start();
         h = new Handler(th.getLooper());
         h.post(() -> {
-            try { egl = new Egl(); comp = new Comp(ctx); } catch (Exception e) { egl = null; }
+            try { egl = new Egl(false); } catch (Exception e) { egl = null; }
         });
     }
 
@@ -55,12 +55,12 @@ final class Engine {
             if (win != null) egl.destroy(win);
             win = egl.window(s);
             sw = w; sh = hh;
-            if (!playing) render(showMs, 1500);
+            if (!playing) render(showMs, 1500, false);
         });
     }
 
     void resize(final int w, final int hh) {
-        h.post(() -> { sw = w; sh = hh; if (!playing) render(showMs, 1500); });
+        h.post(() -> { sw = w; sh = hh; if (!playing) render(showMs, 1500, false); });
     }
 
     /** El visor se va: hay que soltar la superficie antes de que desaparezca. */
@@ -81,19 +81,32 @@ final class Engine {
         if (!playing) show(showMs);
     }
 
-    /** Muestra el cuadro de ese instante (si llegan muchos pedidos seguidos, solo el último). */
-    void show(long ms) {
+    void show(long ms) { show(ms, false); }
+
+    /**
+     * Muestra el cuadro de ese instante (si llegan muchos pedidos seguidos, solo el último).
+     * fast (se está arrastrando la aguja): muestra enseguida el cuadro más cercano que salga rápido y, cuando la
+     * aguja se queda quieta un momento, el cuadro exacto.
+     */
+    void show(long ms, boolean fast) {
         synchronized (this) {
             showMs = ms;
+            showFast = fast;
             if (showPending) return;
             showPending = true;
         }
         h.post(() -> {
             long t;
-            synchronized (Engine.this) { showPending = false; t = showMs; }
-            if (!playing) render(t, 1500);
+            boolean f;
+            synchronized (Engine.this) { showPending = false; t = showMs; f = showFast; }
+            if (playing) return;
+            h.removeCallbacks(exact);
+            render(t, f ? 70 : 1500, f);
+            if (f) h.postDelayed(exact, 220);
         });
     }
+
+    private final Runnable exact = () -> { if (!playing) render(showMs, 1500, false); };
 
     void play(final long from, final Audio.Plan plan) {
         h.post(() -> {
@@ -129,13 +142,13 @@ final class Engine {
                 playing = false;
                 player.stop();
                 showMs = len;
-                render(len, 1500);
+                render(len, 1500, false);
                 final long fl = len;
                 main.post(() -> listener.onTime(fl, false));
                 return;
             }
             showMs = t;
-            render(t, 120);
+            render(t, 120, false);
             long now = System.currentTimeMillis();
             if (now - lastTick > 40) {
                 lastTick = now;
@@ -147,10 +160,13 @@ final class Engine {
     };
 
     // ---------------------------------------------------------------- dibujar
-    private void render(long t, long budget) {
+    private void render(long t, long budget, boolean loose) {
         if (egl == null || win == null || sw <= 0 || sh <= 0) return;
         Proj p = proj;
         egl.current(win);
+        if (comp == null) { // se crea con la pantalla ya activa (hay teléfonos sin superficie de reserva)
+            try { comp = new Comp(ctx); } catch (Exception e) { return; }
+        }
         // el video con sus proporciones, centrado (franjas negras alrededor)
         float k = Math.min(sw / (float) p.w, sh / (float) p.h);
         int vw = Math.max(1, Math.round(p.w * k)), vh = Math.max(1, Math.round(p.h * k));
@@ -159,7 +175,7 @@ final class Engine {
         android.opengl.GLES20.glViewport(0, 0, sw, sh);
         android.opengl.GLES20.glClearColor(0.07f, 0.08f, 0.09f, 1);
         android.opengl.GLES20.glClear(android.opengl.GLES20.GL_COLOR_BUFFER_BIT);
-        try { comp.draw(p, t, vx, vy, vw, vh, budget); } catch (Exception ignored) { }
+        try { comp.draw(p, t, vx, vy, vw, vh, budget, loose); } catch (Exception ignored) { }
         egl.swap(win);
     }
 
@@ -167,7 +183,7 @@ final class Engine {
         playing = false;
         h.post(() -> {
             player.stop();
-            if (comp != null) comp.release();
+            if (comp != null) { if (win != null) egl.current(win); comp.release(); }
             if (egl != null) { if (win != null) egl.destroy(win); egl.release(); }
             comp = null; egl = null; win = null;
             th.quitSafely();

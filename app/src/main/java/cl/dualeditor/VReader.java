@@ -37,7 +37,7 @@ final class VReader {
     private final Surface surf;
     private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
     private final Object lock = new Object();
-    private boolean avail, inEos, outEos;
+    private boolean avail, inEos, outEos, seeked;
     private int held = -1, cand = -1;
     private long heldPts, candPts;
     /** Instante (us) del cuadro que hay en la textura; -1 si todavía no hay. */
@@ -92,17 +92,22 @@ final class VReader {
      * (en la reproducción poco; al exportar o con pausa, lo necesario para que sea exacto).
      * Devuelve true si hay un cuadro en la textura.
      */
-    boolean frameAt(long us, long budgetMs) {
+    boolean frameAt(long us, long budgetMs, boolean loose) {
         lastUse = System.currentTimeMillis();
         long tol = frameUs / 2;
         boolean back = lastPts >= 0 && us < lastPts - tol;
         boolean far = lastPts >= 0 && us > lastPts + 2_000_000 && (held < 0 || heldPts < us - 2_000_000);
-        if (lastPts < 0 && held < 0 && cand < 0 && !inEos) seek(us);
-        else if (back || far) seek(us);
+        if (lastPts < 0 && held < 0 && cand < 0 && !inEos) seek(us, loose);
+        else if (back || far) seek(us, loose);
         long until = System.currentTimeMillis() + budgetMs;
         try {
             while (System.currentTimeMillis() < until) {
                 if (held < 0 && !outEos) { pump(); continue; }
+                // al arrastrar: recién buscado y el primer cuadro (el clave) ya salió: se muestra ese
+                if (loose && seeked && held >= 0 && cand < 0 && heldPts > us + tol) {
+                    cand = held; candPts = heldPts; held = -1;
+                    break;
+                }
                 if (held >= 0 && heldPts <= us + tol) {
                     if (cand >= 0) dec.releaseOutputBuffer(cand, false); // ya pasó: no se muestra
                     cand = held; candPts = heldPts; held = -1;
@@ -117,22 +122,24 @@ final class VReader {
                 synchronized (lock) {
                     long w = System.currentTimeMillis() + 500;
                     while (!avail && System.currentTimeMillis() < w) lock.wait(50);
-                    if (avail) { st.updateTexImage(); st.getTransformMatrix(texM); lastPts = candPts; }
+                    if (avail) { st.updateTexImage(); st.getTransformMatrix(texM); lastPts = candPts; seeked = false; }
                 }
             }
         } catch (Exception e) {
             // el decodificador se trabó: se vuelve a buscar la próxima vez
-            try { seekRaw(us); } catch (Exception ignored) { }
+            try { seekRaw(us, false); } catch (Exception ignored) { }
         }
         return lastPts >= 0;
     }
 
-    private void seek(long us) {
-        try { seekRaw(us); } catch (Exception ignored) { }
+    private void seek(long us, boolean closest) {
+        try { seekRaw(us, closest); } catch (Exception ignored) { }
     }
 
-    private void seekRaw(long us) {
-        ex.seekTo(Math.max(0, us), MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+    /** closest: al cuadro clave más cercano (puede quedar un poco después): rápido al arrastrar. */
+    private void seekRaw(long us, boolean closest) {
+        ex.seekTo(Math.max(0, us), closest ? MediaExtractor.SEEK_TO_CLOSEST_SYNC : MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+        seeked = true;
         dec.flush(); // los búferes retenidos dejan de valer
         held = -1; cand = -1;
         inEos = false; outEos = false;

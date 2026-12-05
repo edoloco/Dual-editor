@@ -15,19 +15,22 @@ final class Egl {
     final EGLConfig cfg;
     private final EGLSurface pbuf;
 
-    Egl() throws Exception {
+    /** recordable: para la superficie del codificador (exportar). La vista previa no lo pide: más teléfonos la aceptan. */
+    Egl(boolean recordable) throws Exception {
         dpy = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
         int[] v = new int[2];
         if (!EGL14.eglInitialize(dpy, v, 0, v, 1)) throw new Exception("No se pudo iniciar OpenGL");
-        int[] attr = {EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+        int[] attr = recordable
+                ? new int[]{EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL_RECORDABLE_ANDROID, 1, EGL14.EGL_NONE}
+                : new int[]{EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
                 EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT | EGL14.EGL_PBUFFER_BIT,
-                EGL_RECORDABLE_ANDROID, 1, EGL14.EGL_NONE};
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT | EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE};
         EGLConfig[] cf = new EGLConfig[1];
         int[] n = new int[1];
         if (!EGL14.eglChooseConfig(dpy, attr, 0, cf, 0, 1, n, 0) || n[0] < 1) {
-            int[] a2 /* sin alfa ni pbuffer */ = {EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
-                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL_RECORDABLE_ANDROID, 1, EGL14.EGL_NONE};
+            int[] a2 /* lo mínimo */ = {EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
+                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_NONE};
             if (!EGL14.eglChooseConfig(dpy, a2, 0, cf, 0, 1, n, 0) || n[0] < 1)
                 throw new Exception("OpenGL sin configuración para video");
         }
@@ -36,7 +39,10 @@ final class Egl {
                 new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE}, 0);
         if (ctx == null || ctx == EGL14.EGL_NO_CONTEXT) throw new Exception("OpenGL sin contexto");
         // una superficie chiquita para tener el contexto activo aunque no haya pantalla (texturas, lectores)
-        pbuf = EGL14.eglCreatePbufferSurface(dpy, cfg, new int[]{EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE}, 0);
+        EGLSurface pb = null;
+        try { pb = EGL14.eglCreatePbufferSurface(dpy, cfg, new int[]{EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE}, 0); }
+        catch (Exception ignored) { }
+        pbuf = pb == EGL14.EGL_NO_SURFACE ? null : pb;
         idle();
     }
 
@@ -49,7 +55,7 @@ final class Egl {
 
     /** Deja el contexto activo sin pantalla. */
     void idle() {
-        if (pbuf != null && pbuf != EGL14.EGL_NO_SURFACE) EGL14.eglMakeCurrent(dpy, pbuf, pbuf, ctx);
+        if (pbuf != null) EGL14.eglMakeCurrent(dpy, pbuf, pbuf, ctx);
         else EGL14.eglMakeCurrent(dpy, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, ctx);
     }
 
