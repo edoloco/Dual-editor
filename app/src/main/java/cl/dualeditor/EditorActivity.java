@@ -47,7 +47,7 @@ import java.util.concurrent.Executors;
  *    clip elegido. Es el DUEÑO del proyecto (ahí están los archivos de video): aplica cada orden y la reenvía.
  *  - "edit" (extendido, abajo): la mesa de edición = la línea de tiempo con sus herramientas. Pide órdenes.
  *  - "solo" (un teléfono, parado): arriba el visor y los paneles, abajo la línea de tiempo.
- * Mensajes: de {o} (orden aplicada), deFull {doc}, deReq {o}, deState {t, sel}, dePlay {on, t}, deTick {t},
+ * Mensajes: de {o} (orden aplicada), deFull {doc}, deReq {o}, deState {ms, sel, sc}, dePlay {on, ms}, deTick {ms} (nunca usar "t" como dato: es el tipo del mensaje),
  * deCmd {c}, deThumb / dePeaks (miniaturas y forma de onda), deShow / deHide / deVis, deMsg, deQuit, deUpdate.
  */
 public final class EditorActivity extends Activity implements TimelineView.Host, Net.Listener, Engine.Listener {
@@ -700,7 +700,7 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
     /** sc: la aguja se está arrastrando (el principal muestra cuadros rápidos). */
     private void sendState(boolean scrub) {
         if (isSolo()) return;
-        send("deState", "t", playhead, "sel", sel == null ? "" : sel, "sc", scrub);
+        send("deState", "ms", playhead, "sel", sel == null ? "" : sel, "sc", scrub);
     }
 
     // ================================================================ cambios del proyecto
@@ -774,14 +774,14 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
             playing = false;
             engine.stop();
             engine.show(playhead);
-            send("dePlay", "on", false, "t", playhead);
+            send("dePlay", "on", false, "ms", playhead);
         } else {
             long len = doc.length();
             if (len <= 0) { Ui.toast(this, "Primero agrega un video o una foto"); return; }
             if (playhead >= len - 50) playhead = 0;
             playing = true;
             engine.play(playhead, Audio.plan(this, doc, false));
-            send("dePlay", "on", true, "t", playhead);
+            send("dePlay", "on", true, "ms", playhead);
         }
         refreshTools();
         refreshTime();
@@ -793,11 +793,11 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         playhead = ms;
         if (!nowPlaying && playing) {
             playing = false;
-            send("dePlay", "on", false, "t", ms);
+            send("dePlay", "on", false, "ms", ms);
             refreshTools();
         }
         long now = System.currentTimeMillis();
-        if (nowPlaying && now - lastTickSent > 100) { lastTickSent = now; send("deTick", "t", ms); }
+        if (nowPlaying && now - lastTickSent > 100) { lastTickSent = now; send("deTick", "ms", ms); }
         refreshTime();
     }
 
@@ -1371,12 +1371,12 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
             }
             case "dePlay":
                 playing = m.optBoolean("on");
-                playhead = m.optLong("t", playhead);
+                playhead = m.optLong("ms", playhead);
                 refreshTools();
                 refreshTime();
                 break;
             case "deTick":
-                playhead = m.optLong("t", playhead);
+                playhead = m.optLong("ms", playhead);
                 refreshTime();
                 break;
             case "deThumb": Media.received(this, m, true); break;
@@ -1392,7 +1392,7 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
             case "deVis": stageShown = m.optBoolean("on"); refreshConn(); break;
             // ---- los dos
             case "deState": {
-                long t = m.optLong("t", playhead);
+                long t = m.optLong("ms", playhead);
                 String s = m.optString("sel", "");
                 if (playing && owner() && Math.abs(t - playhead) > 200) togglePlay();
                 playhead = Math.max(0, t);

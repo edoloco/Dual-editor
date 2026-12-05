@@ -68,8 +68,8 @@ Editor de **video** para Android (inspirado en VideoPad), repartido en **dos tel
 - El **principal es dueño**: aplica cada orden y la reenvía `{t:"de", o}`; el extendido aplica las mismas.
 - El extendido pide con `{t:"deReq", o}`. Al conectarse, el principal manda `deFull {doc}`, todas las
   miniaturas/picos y `deState`.
-- `deState {t, sel}` (cabezal y clip elegido) va en los dos sentidos. Reproducir: solo en el principal (ahí
-  están el video y el sonido); manda `dePlay {on, t}` y `deTick {t}` cada 100 ms. El extendido pide con
+- `deState {ms, sel, sc}` (cabezal y clip elegido) va en los dos sentidos. Reproducir: solo en el principal (ahí
+  están el video y el sonido); manda `dePlay {on, ms}` y `deTick {ms}` cada 100 ms. El extendido pide con
   `deCmd {c: play | pick | text | props | export}`.
 - Mesa visible: `deShow` / `deHide` / `deVis` como en DUAL Motion.
 
