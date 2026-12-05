@@ -332,13 +332,14 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         left.addView(buildVisor(), new LinearLayout.LayoutParams(-1, 0, 1));
         left.addView(buildPlayer(), lp(-1, dp(50), 0, dp(6), 0, 0));
         scrubBar = new SeekBar(this);
-        scrubBar.setMax(1000);
+        // un paso de la barra = un cuadro del video: así se deja justo donde se quiere cortar
+        scrubBar.setMax(1);
         scrubBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
-                if (user) seek(doc.length() * v / 1000, true);
+                if (user) seek(frameMs(v), true);
             }
             @Override public void onStartTrackingTouch(SeekBar s) { if (playing) togglePlay(); }
-            @Override public void onStopTrackingTouch(SeekBar s) { seek(doc.length() * s.getProgress() / 1000, false); }
+            @Override public void onStopTrackingTouch(SeekBar s) { seek(frameMs(s.getProgress()), false); }
         });
         left.addView(scrubBar, lp(-1, dp(30), 0, dp(2), 0, 0));
 
@@ -490,10 +491,10 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         b.setElevation(dp(6));
         int s = isSolo() ? dp(38) : dp(42);
         b.addView(round("⏮", "Al comienzo", () -> seek(0, false), false), lp(s, s, 0, 0, dp(4), 0));
-        b.addView(round("−1", "Un segundo atrás", () -> seek(playhead - 1000, false), false), lp(s, s, 0, 0, dp(4), 0));
+        b.addView(round("◀|", "Un cuadro atrás", () -> stepFrame(-1), false), lp(s, s, 0, 0, dp(4), 0));
         playBtn = round("▶", "Reproducir / pausar", this::playCmd, true);
         b.addView(playBtn, lp(s + dp(8), s + dp(8), dp(2), 0, dp(6), 0));
-        b.addView(round("+1", "Un segundo adelante", () -> seek(playhead + 1000, false), false), lp(s, s, 0, 0, dp(4), 0));
+        b.addView(round("|▶", "Un cuadro adelante", () -> stepFrame(1), false), lp(s, s, 0, 0, dp(4), 0));
         b.addView(round("⏭", "Al final", () -> seek(doc.length(), false), false), lp(s, s, 0, 0, dp(4), 0));
         timeLabel = Ui.label(this, "0:00.0 / 0:00.0", isSolo() ? 13 : 15, 0xFFFFFFFF);
         timeLabel.setTypeface(Typeface.MONOSPACE);
@@ -528,7 +529,9 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         b.setPadding(dp(4), dp(3), dp(4), dp(3));
         Ui.panel(b, Ui.orange(this));
         int s = isSolo() ? dp(38) : dp(44);
+        tool(b, "◀|", "Un cuadro atrás", () -> stepFrame(-1), s);
         playBtn2 = tool(b, "▶", "Reproducir / pausar", this::playCmd, s);
+        tool(b, "|▶", "Un cuadro adelante", () -> stepFrame(1), s);
         tool(b, "✂", "Cortar el clip en el cabezal", this::split, s);
         tool(b, "🗑", "Borrar el clip elegido", this::delSel, s);
         tool(b, "⧉", "Duplicar el clip elegido", this::dupSel, s);
@@ -716,10 +719,25 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
 
     private void refreshTime() {
         long len = doc.length();
-        if (timeLabel != null) timeLabel.setText(isEdit() ? Media.time(playhead) : Media.time(playhead) + " / " + Media.time(len));
-        if (scrubBar != null) scrubBar.setProgress(len <= 0 ? 0 : (int) (playhead * 1000 / len));
-        if (tl != null) { if (playing) tl.follow(); else tl.invalidate(); }
+        String now = Media.time(playhead) + " · c" + frameOf(playhead);
+        if (timeLabel != null) timeLabel.setText(isEdit() ? now : now + " / " + Media.time(len));
+        if (scrubBar != null) {
+            int max = Math.max(1, frameOf(len));
+            if (scrubBar.getMax() != max) scrubBar.setMax(max);
+            scrubBar.setProgress(frameOf(playhead));
+        }
+        // la aguja siempre a la vista (también cuando la mueve el otro teléfono)
+        if (tl != null) tl.follow();
     }
+
+    /** Número de cuadro de un instante (0 = el primero). */
+    private int frameOf(long ms) { return (int) (Math.max(0, ms) * doc.fps / 1000); }
+
+    /** Comienzo del cuadro f (se redondea hacia arriba para no caer en el cuadro anterior). */
+    private long frameMs(int f) { return (f * 1000L + doc.fps - 1) / doc.fps; }
+
+    /** Avanza o retrocede un cuadro exacto. */
+    private void stepFrame(int d) { seek(frameMs(Math.max(0, frameOf(playhead) + d)), false); }
 
     private void refreshTools() {
         String s = playing ? "⏸" : "▶";

@@ -100,10 +100,11 @@ final class TimelineView extends View {
         invalidate();
     }
 
-    /** Durante la reproducción, que el cabezal no se salga de la vista. */
+    /** Que la aguja no se salga de la vista (al reproducir o cuando la mueve el otro teléfono). */
     void follow() {
         float px = x(host.playhead());
-        if (px > getWidth() - 30 * d || px < HDR) {
+        // mientras se arrastra en esta misma línea de tiempo no se mueve la vista bajo el dedo
+        if (mode == NONE && getWidth() > 0 && (px > getWidth() - 30 * d || px < HDR)) {
             sx = Math.max(0, host.playhead() * pps / 1000f - (getWidth() - HDR) * 0.2f);
         }
         invalidate();
