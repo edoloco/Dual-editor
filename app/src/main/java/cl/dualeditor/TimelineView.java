@@ -33,7 +33,7 @@ final class TimelineView extends View {
         boolean snapOn();
     }
 
-    private final Host host;
+    private Host host; // no final: lo usa longPress (definido como campo)
     private final float d;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), tp = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
