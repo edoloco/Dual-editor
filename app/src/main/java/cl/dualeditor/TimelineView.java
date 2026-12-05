@@ -84,18 +84,36 @@ final class TimelineView extends View {
         return h;
     }
 
-    /** Zoom para ver todo el video. */
+    /**
+     * Ajuste automático: la línea de tiempo ocupa todo el ancho con el video entero, igual que la barra de avance
+     * del principal (así la aguja y la barra quedan en la misma posición). Se apaga al hacer zoom a mano y vuelve
+     * con ⤢.
+     */
+    private boolean autoFit = true;
+    private long fitLen = -1;
+    private int fitW = -1;
+
+    /** Zoom para ver todo el video (y deja encendido el ajuste automático). */
     void fitAll() {
-        long len = Math.max(5000, host.proj().length() + 1000);
-        float w = Math.max(100, getWidth() - HDR - 16 * d);
-        pps = Math.max(2 * d, w * 1000f / len);
-        sx = 0;
+        autoFit = true;
+        fitLen = -1;
+        fit();
         invalidate();
     }
 
+    private void fit() {
+        long len = Math.max(500, host.proj().length());
+        float w = Math.max(100, getWidth() - HDR - 12 * d);
+        pps = Math.max(0.05f * d, w * 1000f / len);
+        sx = 0;
+        fitLen = host.proj().length();
+        fitW = getWidth();
+    }
+
     void zoom(float k) {
+        autoFit = false;
         long center = ms(HDR + (getWidth() - HDR) / 2f);
-        pps = Math.max(2 * d, Math.min(2000 * d, pps * k));
+        pps = Math.max(0.05f * d, Math.min(2000 * d, pps * k));
         sx = Math.max(0, center * pps / 1000f - (getWidth() - HDR) / 2f);
         invalidate();
     }
@@ -104,7 +122,7 @@ final class TimelineView extends View {
     void follow() {
         float px = x(host.playhead());
         // mientras se arrastra en esta misma línea de tiempo no se mueve la vista bajo el dedo
-        if (mode == NONE && getWidth() > 0 && (px > getWidth() - 30 * d || px < HDR)) {
+        if (!autoFit && mode == NONE && getWidth() > 0 && (px > getWidth() - 30 * d || px < HDR)) {
             sx = Math.max(0, host.playhead() * pps / 1000f - (getWidth() - HDR) * 0.2f);
         }
         invalidate();
@@ -113,6 +131,7 @@ final class TimelineView extends View {
     // ---------------------------------------------------------------- dibujar
     @Override protected void onDraw(Canvas c) {
         Proj pr = host.proj();
+        if (autoFit && mode == NONE && (pr.length() != fitLen || getWidth() != fitW)) fit();
         int W = getWidth(), H = getHeight();
         c.drawColor(0xFF23272B);
         String sel = host.selected();
@@ -408,7 +427,8 @@ final class TimelineView extends View {
                         if (e.getPointerCount() < 2) break;
                         float span = Math.max(10 * d, Math.abs(e.getX(0) - e.getX(1)));
                         float fx = (e.getX(0) + e.getX(1)) / 2, fy = (e.getY(0) + e.getY(1)) / 2;
-                        pps = Math.max(2 * d, Math.min(2000 * d, pps0 * span / span0));
+                        autoFit = false;
+                        pps = Math.max(0.05f * d, Math.min(2000 * d, pps0 * span / span0));
                         sx = Math.max(0, focusMs * pps / 1000f - (fx - HDR));
                         sy = clampY(sy - (fy - lastY));
                         lastY = fy;

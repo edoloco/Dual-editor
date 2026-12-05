@@ -334,6 +334,16 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         scrubBar = new SeekBar(this);
         // un paso de la barra = un cuadro del video: así se deja justo donde se quiere cortar
         scrubBar.setMax(1);
+        // barra verde gruesa y una perilla naranja grande, fácil de tomar con el dedo
+        scrubBar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.GREEN));
+        scrubBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x88FFFFFF));
+        GradientDrawable knob = new GradientDrawable();
+        knob.setShape(GradientDrawable.OVAL);
+        knob.setColor(Ui.ORANGE);
+        knob.setStroke(dp(2), 0xFFFFFFFF);
+        knob.setSize(dp(24), dp(24));
+        scrubBar.setThumb(knob);
+        scrubBar.setScaleY(1f);
         scrubBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
                 if (user) seek(frameMs(v), true);
@@ -341,7 +351,7 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
             @Override public void onStartTrackingTouch(SeekBar s) { if (playing) togglePlay(); }
             @Override public void onStopTrackingTouch(SeekBar s) { seek(frameMs(s.getProgress()), false); }
         });
-        left.addView(scrubBar, lp(-1, dp(30), 0, dp(2), 0, 0));
+        left.addView(scrubBar, lp(-1, dp(36), 0, dp(2), 0, 0));
 
         row.addView(buildPanels(), lp(dp(300), -1, dp(8), 0, 0, 0));
         setContentView(root);

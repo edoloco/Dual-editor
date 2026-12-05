@@ -56,7 +56,7 @@ Editor de **video** para Android (inspirado en VideoPad), repartido en **dos tel
   (i / fps), AAC con la mezcla; queda en Películas › DUAL Editor. Tamaño par, ≤ 1920 por lado.
 - `Egl` — contexto EGL (con superficie pbuffer para trabajar sin pantalla). Sin `eglTerminate`: la vista
   previa y la exportación comparten la pantalla EGL.
-- `TimelineView` — línea de tiempo dibujada a mano: regla (arrastrar = mover el cabezal), filas por pista con
+- `TimelineView` — línea de tiempo dibujada a mano (ajuste automático: el video entero ocupa todo el ancho, como la barra de avance del principal, para que aguja y barra coincidan; se apaga con zoom a mano y vuelve con ⤢): regla (arrastrar = mover el cabezal), filas por pista con
   ojo/parlante, clips con miniaturas o forma de onda, fundidos (líneas diagonales), transición (moño). Tocar =
   elegir, arrastrar = mover (también a otra pista del mismo tipo), manillas = recortar, mantener = menú del clip,
   imán (bordes, cabezal, 0), dos dedos = zoom.
