@@ -49,8 +49,9 @@ final class Proj {
         long at, in, len = 3000;    // dónde empieza, desde dónde del medio, cuánto dura
         float x = 0.5f, y = 0.5f, s = 1f, r = 0f, o = 1f; // centro (0..1), tamaño, giro (grados), opacidad
         float br = 0f, ct = 1f, sa = 1f;                   // brillo (-1..1), contraste y saturación (0..2)
-        int fx;                     // 0 normal, 1 blanco y negro, 2 sepia
-        int tr;                     // transición de entrada: 0 ninguna, 1 disolver, 2 barrido, 3 deslizar, 4 zoom
+        int fx;                     // efecto: ver Comp.EFFECTS (0 normal, 1 BN, 2 sepia, 3 negativo, …)
+        int kb;                     // movimiento de cámara: ver Comp.MOTIONS
+        int tr;                     // transición de entrada: ver Comp.TRANSITIONS
         long td = 800, fi, fo;      // duración de la transición, fundido de entrada y de salida
         float v = 1f;               // volumen (0..2)
         String tx = "";             // texto
@@ -64,7 +65,7 @@ final class Proj {
             JSONObject o = new JSONObject();
             o.put("id", id); o.put("m", m); o.put("at", at); o.put("in", in); o.put("len", len);
             o.put("x", x); o.put("y", y); o.put("s", s); o.put("r", r); o.put("o", this.o);
-            o.put("br", br); o.put("ct", ct); o.put("sa", sa); o.put("fx", fx);
+            o.put("br", br); o.put("ct", ct); o.put("sa", sa); o.put("fx", fx); o.put("kb", kb);
             o.put("tr", tr); o.put("td", td); o.put("fi", fi); o.put("fo", fo); o.put("v", v);
             if (!tx.isEmpty()) { o.put("tx", tx); o.put("ts", ts); o.put("tc", tc); o.put("tb", tb); }
             return o;
@@ -85,6 +86,7 @@ final class Proj {
             if (j.has("ct")) ct = (float) j.optDouble("ct");
             if (j.has("sa")) sa = (float) j.optDouble("sa");
             if (j.has("fx")) fx = j.optInt("fx");
+            if (j.has("kb")) kb = j.optInt("kb");
             if (j.has("tr")) tr = j.optInt("tr");
             if (j.has("td")) td = Math.max(100, j.optLong("td"));
             if (j.has("fi")) fi = Math.max(0, j.optLong("fi"));

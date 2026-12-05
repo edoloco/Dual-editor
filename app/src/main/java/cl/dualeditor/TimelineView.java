@@ -295,6 +295,17 @@ final class TimelineView extends View {
             bow.moveTo(cx - s, cy - s); bow.lineTo(cx + s, cy + s); bow.lineTo(cx + s, cy - s); bow.lineTo(cx - s, cy + s); bow.close();
             c.drawPath(bow, p);
         }
+        if (k.fx > 0 || k.kb > 0) { // insignia de efecto
+            tp.setTextSize(10 * d);
+            tp.setTypeface(Typeface.DEFAULT_BOLD);
+            float bw = tp.measureText("fx") + 6 * d;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFF2FA866);
+            c.drawRoundRect(new RectF(r.right - bw - 3 * d, r.top + 2 * d, r.right - 3 * d, r.top + 15 * d), 4 * d, 4 * d, p);
+            tp.setColor(0xFFFFFFFF);
+            c.drawText("fx", r.right - bw, r.top + 12 * d, tp);
+            tp.setTypeface(Typeface.DEFAULT);
+        }
         if (dim) { p.setStyle(Paint.Style.FILL); p.setColor(0x88000000); c.drawRect(r, p); }
         c.restore();
         // borde y manillas si está elegido

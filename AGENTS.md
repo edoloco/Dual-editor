@@ -30,7 +30,7 @@ Editor de **video** para Android (inspirado en VideoPad), repartido en **dos tel
 - `Proj` — el proyecto: `media` (biblioteca: video `v`, imagen `i`, audio `a`; el archivo se queda donde está,
   con permiso persistente de lectura por `uri`), `tracks` (de arriba a abajo: texto `t`, video `v`, audio `a`) y
   sus `clips` (`at`, `in`, `len` en ms; posición `x,y` 0..1, tamaño `s`, giro `r`, opacidad `o`; color `br, ct,
-  sa, fx`; transición de entrada `tr, td`; fundidos `fi, fo`; volumen `v`; texto `tx, ts, tc, tb`).
+  sa`, efecto `fx` (Comp.EFFECTS), movimiento de cámara `kb` (Comp.MOTIONS); transición de entrada `tr, td` (Comp.TRANSITIONS); fundidos `fi, fo`; volumen `v`; texto `tx, ts, tc, tb`).
   Órdenes `apply({op…})` con deshacer (cada paso guarda el JSON entero; 100 pasos):
   `media {m}`, `mediaDel {id}`, `add {tr, c}`, `set {id, …campos, tr?}`, `del {id}`, `rdel {id}` (borra y
   cierra el hueco), `split {id, t, nid}`, `dup {id, nid}`, `trackAdd {k, at, id}`, `trackSet {i, hide, mute,
@@ -48,8 +48,12 @@ Editor de **video** para Android (inspirado en VideoPad), repartido en **dos tel
   busca el cuadro clave anterior si hay que ir atrás o > 2 s adelante.
 - `Comp` — el compositor OpenGL ES 2: pistas de abajo hacia arriba; cada clip con su matriz (posición, tamaño
   ajustado al cuadro × `s`, giro), opacidad, matriz de color (saturación/BN/sepia, contraste, brillo) y
-  transición de entrada (disolver, barrido con `glScissor`, deslizar, zoom; el clip anterior de la pista "sigue
-  un poco más" detrás). Imágenes y textos son texturas 2D (texto dibujado a Bitmap, `Comp.textBitmap`).
+  17 transiciones de entrada (`Comp.TRANSITIONS`: disolver, fundido a negro/blanco, barridos con `glScissor`,
+  deslizar/empujar con desplazamiento, zoom, círculo/persianas/reloj con máscara en el sombreador `uMask`; el clip
+  anterior de la pista "sigue un poco más" detrás), 11 efectos (`Comp.EFFECTS`: BN, sepia, negativo, desenfoque,
+  pixelado, viñeta, póster, espejo, tonos fríos/cálidos, antiguo; sombreador `uFx`) y movimiento de cámara tipo
+  Ken Burns (`Comp.MOTIONS`, recortado al cuadro del clip). Botones ✨ Transiciones y 🎨 Efectos en la mesa, en
+  Medios y en el menú del clip; "usar la de este clip en toda la pista". Imágenes y textos son texturas 2D (texto dibujado a Bitmap, `Comp.textBitmap`).
 - `Engine` — hilo de la vista previa: dibuja en la TextureView del visor; en pausa el cuadro exacto, al
   reproducir sigue a `Audio.Player` (o al reloj si no hay sonido).
 - `Export` — MP4: el mismo `Comp` dibuja en la superficie del codificador H.264 con `eglPresentationTimeANDROID`

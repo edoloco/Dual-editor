@@ -549,6 +549,8 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         tool(b, "↷", "Rehacer", () -> request(Proj.op("redo")), s);
         tool(b, "🎞", "Agregar videos, fotos o música", this::addMediaCmd, s);
         tool(b, "T", "Agregar un texto en el cabezal", this::addTextCmd, s);
+        tool(b, "✨", "Transiciones", this::transitionPicker, s);
+        tool(b, "🎨", "Efectos", this::effectPicker, s);
         snapBtn = tool(b, "🧲", "Imán: pega los clips a los bordes y al cabezal", () -> {
             prefs.edit().putBoolean("snap", !snapOn()).apply();
             refreshTools();
@@ -918,6 +920,68 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         editText(c.id);
     }
 
+    // ================================================================ transiciones y efectos (los dos teléfonos)
+    /** El clip elegido o, si no hay, el de video bajo el cabezal. */
+    private Proj.Clip target() {
+        Proj.Clip c = doc.clip(sel);
+        if (c == null) { c = clipUnderHead(); if (c != null) select(c.id); }
+        if (c == null) Ui.toast(this, "Toca un clip en la línea de tiempo (o pon el cabezal sobre uno)");
+        return c;
+    }
+
+    /** Transición de entrada del clip (como en VideoPad: se ve al pasar del clip anterior a este). */
+    private void transitionPicker() {
+        final Proj.Clip c = target();
+        if (c == null) return;
+        final int tr = doc.trackOf(c.id);
+        String[] items = new String[Comp.TRANSITIONS.length + 1];
+        for (int i = 0; i < Comp.TRANSITIONS.length; i++) items[i] = (i == c.tr ? "✓ " : "    ") + Comp.TRANSITIONS[i];
+        items[items.length - 1] = "⧉ Usar la de este clip en toda la pista";
+        dialog().setTitle("Transición de entrada")
+                .setItems(items, (d, w) -> {
+                    if (w < Comp.TRANSITIONS.length) {
+                        if (w == 0) set(c.id, "tr", 0);
+                        else durationPicker(c.id, w);
+                        return;
+                    }
+                    if (c.tr == 0) { Ui.toast(this, "Este clip no tiene transición"); return; }
+                    for (Proj.Clip k : doc.tracks.get(tr).clips)
+                        if (k != c && doc.before(tr, k) != null) request(Proj.op("set", "id", k.id, "tr", c.tr, "td", c.td));
+                    Ui.toast(this, "Listo: \"" + Comp.TRANSITIONS[c.tr] + "\" entre todos los clips de la pista");
+                }).show();
+    }
+
+    private void durationPicker(final String id, final int tr) {
+        final long[] ms = {300, 500, 800, 1000, 1500, 2000, 3000};
+        String[] names = {"Muy rápida (0,3 s)", "Rápida (0,5 s)", "Normal (0,8 s)", "1 s", "1,5 s", "2 s", "Lenta (3 s)"};
+        dialog().setTitle(Comp.TRANSITIONS[tr] + ": ¿cuánto dura?")
+                .setItems(names, (d, w) -> {
+                    request(Proj.op("set", "id", id, "tr", tr, "td", ms[w]));
+                    if (doc.before(doc.trackOf(id), doc.clip(id)) == null && tr != 1 && tr != 4 && tr != 5)
+                        Ui.toast(this, "Tip: se luce más si el clip va pegado justo después de otro");
+                }).show();
+    }
+
+    private void effectPicker() {
+        final Proj.Clip c = target();
+        if (c == null) return;
+        Proj.Media m = doc.media(c.m);
+        if (m != null && m.isAudio()) { Ui.toast(this, "Los efectos son para videos, fotos y textos"); return; }
+        String[] items = new String[Comp.EFFECTS.length + 2];
+        for (int i = 0; i < Comp.EFFECTS.length; i++) items[i] = (i == c.fx ? "✓ " : "    ") + Comp.EFFECTS[i];
+        items[Comp.EFFECTS.length] = "🎥 Movimiento de cámara…" + (c.kb > 0 ? " (" + Comp.MOTIONS[c.kb] + ")" : "");
+        items[Comp.EFFECTS.length + 1] = "⟲ Quitar todos los efectos y el color";
+        dialog().setTitle("Efectos")
+                .setItems(items, (d, w) -> {
+                    if (w < Comp.EFFECTS.length) set(c.id, "fx", w);
+                    else if (w == Comp.EFFECTS.length) {
+                        String[] mo = new String[Comp.MOTIONS.length];
+                        for (int i = 0; i < mo.length; i++) mo[i] = (i == c.kb ? "✓ " : "    ") + Comp.MOTIONS[i];
+                        dialog().setTitle("Movimiento de cámara").setItems(mo, (a, b) -> set(c.id, "kb", b)).show();
+                    } else request(Proj.op("set", "id", c.id, "fx", 0, "kb", 0, "br", 0, "ct", 1, "sa", 1));
+                }).show();
+    }
+
     // ================================================================ menús de clip y pista (los dos teléfonos)
     @Override public void clipMenu(final String id) {
         final Proj.Clip c = doc.clip(id);
@@ -932,6 +996,8 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         items.add("⧉ Duplicar"); acts.add(() -> request(Proj.op("dup", "id", id, "nid", Proj.newId("c"))));
         items.add("🗑 Borrar"); acts.add(() -> request(Proj.op("del", "id", id)));
         items.add("🗑 Borrar y juntar lo que sigue"); acts.add(() -> request(Proj.op("rdel", "id", id)));
+        items.add("✨ Transición…"); acts.add(this::transitionPicker);
+        if (m == null || !m.isAudio()) { items.add("🎨 Efectos…"); acts.add(this::effectPicker); }
         items.add("⚙ Propiedades"); acts.add(() -> { if (isEdit()) send("deCmd", "c", "props"); else showTab(1); });
         if (m != null && m.au) {
             items.add(c.v > 0 ? "🔇 Silenciar este clip" : "🔊 Devolverle el sonido");
@@ -1081,6 +1147,11 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         row.addView(pill("＋ Video, foto o música", Ui.ORANGE, 0xFFFFFFFF, this::pickMedia), new LinearLayout.LayoutParams(0, dp(38), 1));
         row.addView(pill("＋ Texto", 0xFF8E44AD, 0xFFFFFFFF, this::addText), lp(-2, dp(38), dp(6), 0, 0, 0));
         mediaBox.addView(row);
+        LinearLayout row2 = new LinearLayout(this);
+        row2.addView(pill("✨ Transiciones", Ui.BLUE, 0xFFFFFFFF, this::transitionPicker), new LinearLayout.LayoutParams(0, dp(38), 1));
+        row2.addView(pill("🎨 Efectos", Ui.GREEN, 0xFFFFFFFF, this::effectPicker), lp(0, dp(38), dp(6), 0, 0, 0));
+        ((LinearLayout.LayoutParams) row2.getChildAt(1).getLayoutParams()).weight = 1;
+        mediaBox.addView(row2, lp(-1, -2, 0, dp(6), 0, 0));
         if (importing > 0) {
             LinearLayout w = new LinearLayout(this);
             w.setGravity(Gravity.CENTER_VERTICAL);
@@ -1212,8 +1283,11 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
             slider("Opacidad", 0, 100, Math.round(c.o * 100), v -> v + " %", v -> set(id, "o", v / 100.0));
         }
         if (m != null && !m.isAudio()) {
+            section("Efecto");
+            chips(Comp.EFFECTS, c.fx, i -> set(id, "fx", i));
+            section("Movimiento de cámara");
+            chips(Comp.MOTIONS, c.kb, i -> set(id, "kb", i));
             section("Color");
-            chips(new String[]{"Normal", "Blanco y negro", "Sepia"}, c.fx, i -> set(id, "fx", i));
             slider("Brillo", -100, 100, Math.round(c.br * 100), v -> v + "", v -> set(id, "br", v / 100.0));
             slider("Contraste", 0, 200, Math.round(c.ct * 100), v -> v + " %", v -> set(id, "ct", v / 100.0));
             slider("Saturación", 0, 200, Math.round(c.sa * 100), v -> v + " %", v -> set(id, "sa", v / 100.0));
@@ -1222,7 +1296,7 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         }
         if (visual) {
             section("Transición de entrada");
-            chips(new String[]{"Ninguna", "Disolver", "Barrido", "Deslizar", "Zoom"}, c.tr, i -> set(id, "tr", i));
+            chips(Comp.TRANSITIONS, c.tr, i -> set(id, "tr", i));
             if (c.tr > 0) slider("Duración", 2, 30, (int) (c.td / 100), v -> String.format(Locale.ROOT, "%.1f s", v / 10f), v -> set(id, "td", v * 100));
         }
         section(m != null && m.isAudio() ? "Fundidos del sonido" : "Fundidos");
