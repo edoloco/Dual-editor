@@ -200,7 +200,7 @@ final class Comp {
             tex = tt[0]; sw = tt[1]; sh = tt[2];
             fit = c.s;
         } else if (m.isImage()) {
-            int[] tt = imageTex(m);
+            int[] tt = m.gif ? gifTex(m, c.in + (t - c.at)) : imageTex(m);
             if (tt == null) return;
             tex = tt[0]; sw = tt[1]; sh = tt[2];
             fit = Math.min(W / sw, H / sh) * c.s;
@@ -335,6 +335,49 @@ final class Comp {
         return t;
     }
 
+    // ---- GIF animados: un Movie por medio, su cuadro se dibuja a un Bitmap y se sube a una textura fija
+    private final HashMap<String, android.graphics.Movie> movies = new HashMap<>();
+    private final HashMap<String, Bitmap> gifBmp = new HashMap<>();
+    private final HashMap<String, int[]> gifTexs = new HashMap<>();
+    private final HashMap<String, Integer> gifLast = new HashMap<>();
+    private final java.util.HashSet<String> noGif = new java.util.HashSet<>();
+
+    /** Textura con el cuadro del GIF en ese instante del clip (se repite en bucle). */
+    @SuppressWarnings("deprecation")
+    private int[] gifTex(Proj.Media m, long ms) {
+        if (noGif.contains(m.id)) return imageTex(m);
+        android.graphics.Movie mv = movies.get(m.id);
+        if (mv == null) {
+            if (failed(m.id)) return null;
+            mv = Media.movie(ctx, Uri.parse(m.uri));
+            if (mv == null || mv.width() <= 0 || mv.height() <= 0) {
+                noGif.add(m.id);
+                return imageTex(m); // si no se puede animar, al menos la imagen quieta
+            }
+            movies.put(m.id, mv);
+        }
+        int dur = Math.max(1, mv.duration());
+        int ft = (int) (Math.max(0, ms) % dur);
+        Bitmap b = gifBmp.get(m.id);
+        if (b == null) {
+            b = Bitmap.createBitmap(mv.width(), mv.height(), Bitmap.Config.ARGB_8888);
+            gifBmp.put(m.id, b);
+        }
+        int[] t = gifTexs.get(m.id);
+        Integer last = gifLast.get(m.id);
+        if (t != null && last != null && last == ft) return t;
+        b.eraseColor(0);
+        mv.setTime(ft);
+        mv.draw(new Canvas(b), 0, 0);
+        if (t == null) { t = upload(b); gifTexs.put(m.id, t); }
+        else {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t[0]);
+            GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, b);
+        }
+        gifLast.put(m.id, ft);
+        return t;
+    }
+
     private int[] textTex(Proj.Clip c) {
         String k = "t" + c.tx.hashCode() + "|" + c.tx.length() + "|" + c.ts + "|" + c.tc + "|" + c.tb + "|" + H;
         int[] t = texs.get(k);
@@ -410,6 +453,9 @@ final class Comp {
         for (int[] t : all) GLES20.glDeleteTextures(1, new int[]{t[0]}, 0);
         texs.clear();
         if (white != null) GLES20.glDeleteTextures(1, new int[]{white[0]}, 0);
+        for (int[] t : gifTexs.values()) GLES20.glDeleteTextures(1, new int[]{t[0]}, 0);
+        for (Bitmap b : gifBmp.values()) b.recycle();
+        gifTexs.clear(); gifBmp.clear(); movies.clear();
         GLES20.glDeleteProgram(progOes);
         GLES20.glDeleteProgram(prog2d);
     }

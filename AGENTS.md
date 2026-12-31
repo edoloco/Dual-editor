@@ -32,11 +32,12 @@ Editor de **video** para Android (inspirado en VideoPad), repartido en **dos tel
   sus `clips` (`at`, `in`, `len` en ms; posición `x,y` 0..1, tamaño `s`, giro `r`, opacidad `o`; color `br, ct,
   sa`, efecto `fx` (Comp.EFFECTS), movimiento de cámara `kb` (Comp.MOTIONS); transición de entrada `tr, td` (Comp.TRANSITIONS); fundidos `fi, fo`; volumen `v`; texto `tx, ts, tc, tb`).
   Órdenes `apply({op…})` con deshacer (cada paso guarda el JSON entero; 100 pasos):
-  `media {m}`, `mediaDel {id}`, `add {tr, c}`, `set {id, …campos, tr?}`, `del {id}`, `rdel {id}` (borra y
+  `media {m}`, `mediaDel {id}`, `add {tr, c}`, `set {id, …campos, tr?, rip?}` (rip: corre lo que sigue en la pista si el clip se alarga o acorta), `del {id}`, `rdel {id}` (borra y
   cierra el hueco), `split {id, t, nid}`, `dup {id, nid}`, `trackAdd {k, at, id}`, `trackSet {i, hide, mute,
   vol, name}`, `trackDel {i}`, `trackMove {i, to}`, `cfg {w, h, fps, name}`, `new`, `load {doc}`, `undo`, `redo`.
   Los ids nuevos (`nid`, `c.id`) los pone quien pide la orden, para que los dos teléfonos queden iguales.
-- `Media` — importar (MediaMetadataRetriever: duración, tamaño ya girado, si tiene sonido), tira de miniaturas
+- `Media` — importar (GIF animado: `Proj.Media.gif`, `dur` = una vuelta, se lee con `android.graphics.Movie` y
+  `Comp.gifTex` sube el cuadro que toca a una textura; el clip lo repite en bucle). También MediaMetadataRetriever: duración, tamaño ya girado, si tiene sonido), tira de miniaturas
   (`files/miniaturas/ID.jpg`, `tn` cuadros de 72 px de alto, uno por ~1 s, máx. 40), picos de sonido
   (`files/picos/ID.bin`, un byte cada 50 ms), y su viaje al extendido (`deThumb`, `dePeaks`): la mesa nunca
   recibe el video, solo miniaturas y picos.

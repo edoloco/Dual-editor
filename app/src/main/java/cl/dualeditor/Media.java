@@ -93,6 +93,12 @@ final class Media {
 
     private static void probeImage(Context c, Uri u, Proj.Media m) throws Exception {
         m.kind = "i";
+        String low = displayName(c, u).toLowerCase(Locale.ROOT);
+        String mime = c.getContentResolver().getType(u);
+        if ("image/gif".equals(mime) || low.endsWith(".gif")) {
+            android.graphics.Movie mv = movie(c, u);
+            if (mv != null && mv.duration() > 0) { m.gif = true; m.dur = mv.duration(); }
+        }
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         try (InputStream in = c.getContentResolver().openInputStream(u)) { BitmapFactory.decodeStream(in, null, o); }
@@ -150,6 +156,20 @@ final class Media {
         } finally {
             try { r.release(); } catch (Exception ignored) { }
         }
+    }
+
+    /** Un GIF animado (android.graphics.Movie deja pedir el cuadro de cualquier instante). */
+    @SuppressWarnings("deprecation")
+    static android.graphics.Movie movie(Context c, Uri u) {
+        try (InputStream in = c.getContentResolver().openInputStream(u)) {
+            if (in == null) return null;
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) { b.write(buf, 0, n); if (b.size() > 60_000_000) return null; }
+            byte[] all = b.toByteArray();
+            return android.graphics.Movie.decodeByteArray(all, 0, all.length);
+        } catch (Throwable e) { return null; }
     }
 
     private static long parse(String s) { try { return Long.parseLong(s.trim()); } catch (Exception e) { return 0; } }

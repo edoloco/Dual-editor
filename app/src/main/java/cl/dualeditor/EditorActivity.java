@@ -871,7 +871,7 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
     /** Pone un medio en la línea de tiempo (solo el dueño). where: 0 al final, 1 en el cabezal. */
     private void placeMedia(Proj.Media m, int where) {
         String kind = Proj.trackKind(m);
-        long len = m.isImage() ? 4000 : Math.max(100, m.dur);
+        long len = m.isImage() ? (m.gif ? gifLen(m) : 4000) : Math.max(100, m.dur);
         int tr;
         long at;
         if (where == 0) {
@@ -918,6 +918,48 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         select(c.id);
         showTab(1);
         editText(c.id);
+    }
+
+    // ================================================================ duración de fotos, GIF y textos
+    /** Largo inicial de un GIF: vueltas enteras, al menos 3 s. */
+    private static long gifLen(Proj.Media m) {
+        long d = Math.max(50, m.dur);
+        return d * Math.max(1, (3000 + d - 1) / d);
+    }
+
+    private static String loops(Proj.Clip c, Proj.Media m) {
+        float n = c.len / (float) Math.max(1, m.dur);
+        return Math.abs(n - Math.round(n)) < 0.02f ? Math.round(n) + (Math.round(n) == 1 ? " vuelta" : " vueltas")
+                : String.format(Locale.ROOT, "%.1f vueltas", n);
+    }
+
+    /** Cuánto dura una foto, un GIF (por vueltas o por segundos) o un texto. Lo que sigue en la pista se corre. */
+    private void durationDialog(final String id) {
+        final Proj.Clip c = doc.clip(id);
+        if (c == null) return;
+        final Proj.Media m = doc.media(c.m);
+        final ArrayList<Long> lens = new ArrayList<>();
+        ArrayList<String> names = new ArrayList<>();
+        if (m != null && m.gif) {
+            for (int n : new int[]{1, 2, 3, 5, 10, 20}) {
+                lens.add(m.dur * n);
+                names.add("Repetir " + n + (n == 1 ? " vez" : " veces") + " (" + Media.time(m.dur * n) + ")");
+            }
+        }
+        for (int sec : new int[]{2, 3, 5, 8, 10, 15, 30, 60}) { lens.add(sec * 1000L); names.add(sec + " segundos"); }
+        names.add("Otra duración (en segundos)…");
+        dialog().setTitle("¿Cuánto dura? (ahora " + Media.time(c.len) + ")")
+                .setItems(names.toArray(new String[0]), (d, w) -> {
+                    if (w < lens.size()) setLen(id, lens.get(w));
+                    else askText("Segundos que dura", String.valueOf(c.len / 1000.0), s -> {
+                        try { setLen(id, Math.round(Double.parseDouble(s.replace(',', '.')) * 1000)); }
+                        catch (Exception e) { Ui.toast(this, "Escribe un número, por ejemplo 7 o 2,5"); }
+                    });
+                }).show();
+    }
+
+    private void setLen(String id, long len) {
+        request(Proj.op("set", "id", id, "len", Math.max(100, len), "rip", true));
     }
 
     // ================================================================ transiciones y efectos (los dos teléfonos)
@@ -1004,6 +1046,7 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
             acts.add(() -> request(Proj.op("set", "id", id, "v", c.v > 0 ? 0 : 1)));
         }
         if (m == null) { items.add("✎ Editar el texto"); acts.add(() -> editText(id)); }
+        if (m == null || m.isImage()) { items.add("⏱ Cambiar la duración…"); acts.add(() -> durationDialog(id)); }
         items.add("⇤ Llevar el cabezal al comienzo del clip"); acts.add(() -> seek(c.at, false));
         dialog().setTitle(m != null ? m.name : "Texto")
                 .setItems(items.toArray(new String[0]), (d, w) -> acts.get(w).run()).show();
@@ -1196,7 +1239,7 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
         n.setEllipsize(android.text.TextUtils.TruncateAt.END);
         n.setTypeface(Typeface.DEFAULT_BOLD);
         tx.addView(n);
-        String info = m.isImage() ? "Foto · " + m.w + "×" + m.h : Media.time(m.dur) + (m.isVideo() ? " · " + m.w + "×" + m.h : "")
+        String info = m.gif ? "GIF · una vuelta dura " + Media.time(m.dur) : m.isImage() ? "Foto · " + m.w + "×" + m.h : Media.time(m.dur) + (m.isVideo() ? " · " + m.w + "×" + m.h : "")
                 + (m.isVideo() && !m.au ? " · sin sonido" : "");
         tx.addView(Ui.label(this, info, 11, 0xFF666666));
         c.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1298,6 +1341,11 @@ public final class EditorActivity extends Activity implements TimelineView.Host,
             section("Transición de entrada");
             chips(Comp.TRANSITIONS, c.tr, i -> set(id, "tr", i));
             if (c.tr > 0) slider("Duración", 2, 30, (int) (c.td / 100), v -> String.format(Locale.ROOT, "%.1f s", v / 10f), v -> set(id, "td", v * 100));
+        }
+        if (m == null || m.isImage()) {
+            section("Duración");
+            propsBox.addView(pill("⏱ " + Media.time(c.len) + (m != null && m.gif ? " · " + loops(c, m) : "") + "  (cambiar)",
+                    0x22000000, Ui.INK, () -> durationDialog(id)), lp(-1, dp(34), 0, dp(4), 0, 0));
         }
         section(m != null && m.isAudio() ? "Fundidos del sonido" : "Fundidos");
         slider("Al comenzar", 0, 50, (int) (c.fi / 100), v -> String.format(Locale.ROOT, "%.1f s", v / 10f), v -> set(id, "fi", v * 100));

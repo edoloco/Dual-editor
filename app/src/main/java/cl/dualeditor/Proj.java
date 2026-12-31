@@ -22,6 +22,7 @@ final class Proj {
         int w, h, rot; // tamaño del video ya girado
         boolean au;    // tiene sonido
         int tn;        // cuántas miniaturas tiene la tira
+        boolean gif;   // imagen animada (GIF): dur = una vuelta; el clip la repite en bucle
 
         boolean isVideo() { return "v".equals(kind); }
         boolean isImage() { return "i".equals(kind); }
@@ -31,6 +32,7 @@ final class Proj {
             JSONObject o = new JSONObject();
             o.put("id", id); o.put("k", kind); o.put("name", name); o.put("uri", uri);
             o.put("dur", dur); o.put("w", w); o.put("h", h); o.put("rot", rot); o.put("au", au); o.put("tn", tn);
+            if (gif) o.put("gif", true);
             return o;
         }
 
@@ -38,7 +40,7 @@ final class Proj {
             Media m = new Media();
             m.id = o.optString("id"); m.kind = o.optString("k", "v"); m.name = o.optString("name");
             m.uri = o.optString("uri"); m.dur = o.optLong("dur"); m.w = o.optInt("w"); m.h = o.optInt("h");
-            m.rot = o.optInt("rot"); m.au = o.optBoolean("au"); m.tn = o.optInt("tn");
+            m.rot = o.optInt("rot"); m.au = o.optBoolean("au"); m.tn = o.optInt("tn"); m.gif = o.optBoolean("gif");
             return m;
         }
     }
@@ -372,7 +374,12 @@ final class Proj {
                 if (c == null) return false;
                 step();
                 int from = trackOf(c.id);
+                long oldEnd = c.end();
                 c.set(o);
+                if (o.optBoolean("rip") && from >= 0) { // correr lo que sigue en la pista (alargar sin topar)
+                    long d = c.end() - oldEnd;
+                    for (Clip k : tracks.get(from).clips) if (k != c && k.at >= oldEnd) k.at = Math.max(0, k.at + d);
+                }
                 if (o.has("tr")) {
                     int to = o.optInt("tr");
                     if (to >= 0 && to < tracks.size() && to != from) { tracks.get(from).clips.remove(c); tracks.get(to).clips.add(c); }
